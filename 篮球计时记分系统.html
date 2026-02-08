@@ -1,0 +1,1117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>专业篮球比赛计时记分系统</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Anime.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js"></script>
+    
+    <!-- SheetJS (Excel导出) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.mini.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'court-red': '#3B0000',
+                        'court-dark': '#1a1a1a',
+                        'panel-bg': 'rgba(30, 30, 30, 0.6)',
+                        'accent-blue': '#3b82f6',
+                        'accent-green': '#22c55e',
+                        'accent-red': '#ef4444',
+                        'accent-yellow': '#eab308'
+                    },
+                    fontFamily: {
+                        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+                    },
+                    fontSize: {
+                        '10xl': '15rem',
+                        '11xl': '18rem',
+                        '12xl': '21rem'
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background: #121212;
+            min-height: 100vh;
+        }
+        
+        /* 玻璃拟态效果 */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        /* 数字字体优化 */
+        .digit-font {
+            font-variant-numeric: tabular-nums;
+            letter-spacing: 2px;
+        }
+
+        /* 滚动条样式 */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.2);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        /* 可编辑区域样式 */
+        [contenteditable="true"]:hover {
+            background-color: rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+            cursor: text;
+        }
+        [contenteditable="true"]:focus {
+            outline: 2px solid #3b82f6;
+            background-color: rgba(0, 0, 0, 0.5);
+        }
+        
+        /* 竖向排列文字 */
+        .writing-vertical {
+            writing-mode: vertical-rl;
+            text-orientation: upright;
+            letter-spacing: -0.3em;
+        }
+    </style>
+</head>
+<body class="text-white p-4 md:p-8 font-sans">
+
+    <div id="scoreboard-container" class="w-12/12 mx-auto">  <!-- 100%宽度 -->
+        <!-- 顶部标题 -->
+        <header class="text-center mb-6">
+            <h1 contenteditable="true" class="text-4xl md:text-5xl font-bold mb-2 text-yellow-300 tracking-wider" title="点击修改比赛名称">
+                篮球比赛计时记分系统
+            </h1>
+
+            <div class="flex justify-center gap-4 mt-4">
+                <button onclick="toggleFullscreen()" id="fullscreenButton" class="px-4 py-2 bg-white/10 hover:bg-white/20 rounded-full text-sm transition flex items-center gap-2">
+                    <svg id="fullscreenIcon" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 3H5a2 2 0 00-2 2v3m18 0V5a2 2 0 00-2-2h-3m0 18h3a2 2 0 002-2v-3M3 16v3a2 2 0 002 2h3"></path></svg>
+                    <span id="fullscreenText">全屏模式</span>
+                </button>
+                <button onclick="showReport()" class="px-4 py-2 bg-white/10 hover:bg-white/20 rounded-full text-sm transition flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                    比赛数据汇总
+                </button>
+            </div>
+        </header>
+
+        <!-- 主计分板和球员统计区域 -->
+        <div class="grid grid-cols-1 lg:grid-cols-[300px_1fr_480px_1fr_300px] gap-6 mb-6">
+            
+            <!-- 主队球员统计 -->
+            <div class="glass-panel rounded-xl p-6 lg:col-span-1">
+                <div class="flex justify-between items-center mb-4 border-b border-white/10 pb-4">
+                    <h3 id="statsTitleA" class="text-xl font-bold text-blue-400">主队球员统计</h3>
+                </div>
+                
+                <div id="playersListA" class="space-y-3 mb-6 max-h-[500px] overflow-y-auto pr-2">
+                    <!-- 动态生成球员列表 -->
+                </div>
+
+                <div class="bg-black/20 p-4 rounded-lg">
+                    <div class="flex gap-2 mb-2">
+                        <input type="text" id="playerNameA" placeholder="姓名" class="bg-white/10 border border-white/20 rounded px-3 py-2 w-2/3 text-sm focus:outline-none focus:border-blue-500">
+                        <input type="number" id="playerNumA" placeholder="号码" class="bg-white/10 border border-white/20 rounded px-3 py-2 w-1/3 text-sm focus:outline-none focus:border-blue-500">
+                    </div>
+                    <div class="w-full">
+                        <button onclick="addPlayer('A')" class="bg-blue-600 hover:bg-blue-500 text-white rounded px-3 py-2 w-full text-sm transition">添加</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 主队面板 -->
+            <div class="glass-panel rounded-2xl p-6 flex flex-col items-center relative overflow-hidden group">
+                <div class="absolute top-0 left-0 w-full h-1 bg-blue-500"></div>
+                <h2 id="teamNameA" contenteditable="true" class="text-5xl font-bold mb-4 px-4 py-1 transition-colors" title="点击修改队名">主队</h2>
+                <div class="text-10xl font-bold mb-6 digit-font text-blue-400" id="scoreA">0</div>
+                
+                <div class="w-full max-w-xs space-y-2">
+                    <div class="grid grid-cols-3 gap-2">
+                        <button onclick="updateScore('A', 1)" class="bg-blue-600 hover:bg-blue-500 text-white py-2 rounded transition shadow-lg active:scale-95">+1</button>
+                        <button onclick="updateScore('A', 2)" class="bg-blue-600 hover:bg-blue-500 text-white py-2 rounded transition shadow-lg active:scale-95">+2</button>
+                        <button onclick="updateScore('A', 3)" class="bg-blue-600 hover:bg-blue-500 text-white py-2 rounded transition shadow-lg active:scale-95">+3</button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="updateScore('A', -1)" class="bg-blue-800 hover:bg-blue-700 text-white py-2 rounded transition shadow-lg active:scale-95">-1</button>
+                        <button onclick="resetScore('A')" class="bg-gray-700 hover:bg-gray-600 text-white py-2 rounded transition shadow-lg active:scale-95">复位</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 中央控制面板 -->
+            <div class="glass-panel rounded-2xl p-6 flex flex-col items-center justify-between">
+                <!-- 计时器 -->
+                <div class="text-center mb-6 w-full">
+                    <div id="timer" class="text-7xl md:text-8xl font-sans font-bold mb-4 tracking-wider text-white drop-shadow-[0_0_10px_rgba(255,255,255,0.5)]">
+                        12:00
+                    </div>
+                    
+                    <!-- 时间设置 -->
+                    <div class="flex justify-center gap-2 mb-6 flex-wrap">
+                        <button onclick="setGameTime(10)" class="px-3 py-1 bg-white/10 hover:bg-white/20 rounded text-sm text-gray-300 transition">10分</button>
+                        <button onclick="setGameTime(5)" class="px-3 py-1 bg-white/10 hover:bg-white/20 rounded text-sm text-gray-300 transition">5分</button>
+                        <button onclick="setGameTime(2)" class="px-3 py-1 bg-white/10 hover:bg-white/20 rounded text-sm text-gray-300 transition">2分</button>
+                        <button onclick="setCustomTime()" class="px-3 py-1 bg-white/10 hover:bg-white/20 rounded text-sm text-gray-300 transition">自定义</button>
+                    </div>
+
+                    <div class="flex justify-center gap-4 mb-6">
+                        <button id="startBtn" class="bg-green-600 hover:bg-green-500 text-white px-8 py-3 rounded-lg font-bold text-lg transition shadow-lg active:scale-95 flex items-center gap-2">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                            开始
+                        </button>
+                        <button id="pauseBtn" class="bg-yellow-600 hover:bg-yellow-500 text-white px-8 py-3 rounded-lg font-bold text-lg transition shadow-lg active:scale-95 hidden">
+                            暂停
+                        </button>
+                        <button id="resetTimerBtn" class="bg-red-600 hover:bg-red-500 text-white px-6 py-3 rounded-lg font-bold text-lg transition shadow-lg active:scale-95">
+                            复位
+                        </button>
+                    </div>
+                    
+                    <!-- 节次控制 -->
+                    <div class="flex items-center justify-center gap-4 bg-black/20 p-3 rounded-xl">
+                        <!-- 左侧球权 -->
+                        <div class="flex items-center gap-6 w-24">
+                            <div class="w-10 h-10 flex items-center justify-center" id="ballPossessionATriangle">
+                                <div class="text-6xl text-red-500 transform -rotate-90">▲</div>
+                            </div>
+                            <div onclick="setBallPossession('A')" class="writing-vertical text-sm text-gray-400 cursor-pointer hover:text-white transition bg-black/30 px-2 py-3 rounded">
+                                <span>球</span>
+                                <span>权</span>
+                            </div>
+                        </div>
+                        
+                        <button onclick="changePeriod(-1)" class="p-2 hover:bg-white/10 rounded transition text-gray-300 hover:text-white">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+                        </button>
+                        <div class="text-xl">
+                            <span class="text-gray-400 text-sm block mb-1">节次</span>
+                            <span id="periodDisplay" class="text-4xl font-bold text-red-400">1</span>
+                        </div>
+                        <button onclick="changePeriod(1)" class="p-2 hover:bg-white/10 rounded transition text-gray-300 hover:text-white">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                        </button>
+                        
+                        <!-- 右侧球权 -->
+                        <div class="flex items-center gap-6 w-24 justify-end">
+                            <div onclick="setBallPossession('B')" class="writing-vertical text-sm text-gray-400 cursor-pointer hover:text-white transition bg-black/30 px-2 py-3 rounded">
+                                <span>球</span>
+                                <span>权</span>
+                            </div>
+                            <div class="w-10 h-10 flex items-center justify-center" id="ballPossessionBTriangle">
+                                <div class="text-6xl text-red-500 transform -rotate-90">▼</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 数据统计栏 -->
+                    <div class="mt-6 grid grid-cols-[1fr_1.2fr_1fr] gap-4 text-center">
+                        <!-- 主队统计 -->
+                        <div>
+                            <h3 class="text-lg font-bold mb-3 text-blue-400">主队</h3>
+                            <!-- 主队犯规 -->
+                            <div class="mb-4">
+                                <div class="text-gray-400 mb-2 text-sm uppercase tracking-wider cursor-pointer hover:bg-white/5 px-3 py-1 rounded-lg transition border border-white/20 bg-black/10 inline-block" onclick="updateStat('fouls', 'A', 1)">全队犯规</div>
+                                <div class="text-6xl font-bold mb-2 text-blue-400" id="foulsA">0</div>
+                            </div>
+                            <!-- 主队暂停 -->
+                            <div>
+                                <div class="text-gray-400 mb-2 text-sm uppercase tracking-wider cursor-pointer hover:bg-white/5 px-3 py-1 rounded-lg transition border border-white/20 bg-black/10 inline-block" onclick="updateStat('timeouts', 'A', 1)">暂停</div>
+                                <div class="text-6xl font-bold mb-2 text-blue-300" id="timeoutsA">0</div>
+                            </div>
+                        </div>
+
+                        <!-- 24秒计时器 -->
+                        <div class="bg-black/20 p-4 rounded-xl flex flex-col items-center justify-center">
+                            <h3 class="text-lg font-bold mb-2 text-yellow-400">进攻时间</h3>
+                            <div id="shotClock" class="text-8xl font-bold mb-3 text-yellow-400">24</div>
+                            <div class="flex gap-2 mt-2 mb-3">
+                                <button onclick="setShotClockDefault(24)" class="px-3 py-1 bg-white/10 hover:bg-white/20 rounded text-xs text-gray-300 transition">24秒</button>
+                                <button onclick="setShotClockDefault(12)" class="px-3 py-1 bg-white/10 hover:bg-white/20 rounded text-xs text-gray-300 transition">12秒</button>
+                            </div>
+                            <div class="flex gap-2 w-full justify-center">
+                                <button id="resetShotClockBtn" class="px-3 py-1 bg-red-600 hover:bg-red-500 text-white rounded text-xs font-bold transition shadow-lg active:scale-95">
+                                    复位
+                                </button>
+                                <button id="pauseShotClockBtn" class="px-3 py-1 bg-yellow-600 hover:bg-yellow-500 text-white rounded text-xs font-bold transition shadow-lg active:scale-95 hidden">
+                                    暂停
+                                </button>
+                                <button id="startShotClockBtn" class="px-3 py-1 bg-green-600 hover:bg-green-500 text-white rounded text-xs font-bold transition shadow-lg active:scale-95">
+                                    开始
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- 客队统计 -->
+                        <div>
+                            <h3 class="text-lg font-bold mb-3 text-red-400">客队</h3>
+                            <!-- 客队犯规 -->
+                            <div class="mb-4">
+                                <div class="text-gray-400 mb-2 text-sm uppercase tracking-wider cursor-pointer hover:bg-white/5 px-3 py-1 rounded-lg transition border border-white/20 bg-black/10 inline-block" onclick="updateStat('fouls', 'B', 1)">全队犯规</div>
+                                <div class="text-6xl font-bold mb-2 text-red-400" id="foulsB">0</div>
+                            </div>
+                            <!-- 客队暂停 -->
+                            <div>
+                                <div class="text-gray-400 mb-2 text-sm uppercase tracking-wider cursor-pointer hover:bg-white/5 px-3 py-1 rounded-lg transition border border-white/20 bg-black/10 inline-block" onclick="updateStat('timeouts', 'B', 1)">暂停</div>
+                                <div class="text-6xl font-bold mb-2 text-red-300" id="timeoutsB">0</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 音效开关 -->
+                <button id="soundToggle" class="text-sm text-gray-400 hover:text-white flex items-center gap-2 transition">
+                    <span id="soundIcon" class="text-2xl cursor-pointer" onclick="playBuzzer(); event.stopPropagation();">🔊</span> 
+                    <span id="soundText">音效: 开启</span>
+                </button>
+            </div>
+
+            <!-- 客队面板 -->
+            <div class="glass-panel rounded-2xl p-6 flex flex-col items-center relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-1 bg-red-500"></div>
+                <h2 id="teamNameB" contenteditable="true" class="text-5xl font-bold mb-4 px-4 py-1 transition-colors" title="点击修改队名">客队</h2>
+                <div class="text-10xl font-bold mb-6 digit-font text-red-400" id="scoreB">0</div>
+                
+                <div class="w-full max-w-xs space-y-2">
+                    <div class="grid grid-cols-3 gap-2">
+                        <button onclick="updateScore('B', 1)" class="bg-red-600 hover:bg-red-500 text-white py-2 rounded transition shadow-lg active:scale-95">+1</button>
+                        <button onclick="updateScore('B', 2)" class="bg-red-600 hover:bg-red-500 text-white py-2 rounded transition shadow-lg active:scale-95">+2</button>
+                        <button onclick="updateScore('B', 3)" class="bg-red-600 hover:bg-red-500 text-white py-2 rounded transition shadow-lg active:scale-95">+3</button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="updateScore('B', -1)" class="bg-red-800 hover:bg-red-700 text-white py-2 rounded transition shadow-lg active:scale-95">-1</button>
+                        <button onclick="resetScore('B')" class="bg-gray-700 hover:bg-gray-600 text-white py-2 rounded transition shadow-lg active:scale-95">复位</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 客队球员统计 -->
+            <div class="glass-panel rounded-xl p-6 lg:col-span-1">
+                <div class="flex justify-between items-center mb-4 border-b border-white/10 pb-4">
+                    <h3 id="statsTitleB" class="text-xl font-bold text-red-400">客队球员统计</h3>
+                </div>
+                
+                <div id="playersListB" class="space-y-3 mb-6 max-h-[500px] overflow-y-auto pr-2">
+                    <!-- 动态生成球员列表 -->
+                </div>
+
+                <div class="bg-black/20 p-4 rounded-lg">
+                    <div class="flex gap-2 mb-2">
+                        <input type="text" id="playerNameB" placeholder="姓名" class="bg-white/10 border border-white/20 rounded px-3 py-2 w-2/3 text-sm focus:outline-none focus:border-blue-500">
+                        <input type="number" id="playerNumB" placeholder="号码" class="bg-white/10 border border-white/20 rounded px-3 py-2 w-1/3 text-sm focus:outline-none focus:border-blue-500">
+                    </div>
+                    <div class="w-full">
+                        <button onclick="addPlayer('B')" class="bg-red-600 hover:bg-red-500 text-white rounded px-3 py-2 w-full text-sm transition">添加</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 提示框 -->
+        <div id="notification" class="fixed top-10 left-1/2 transform -translate-x-1/2 bg-white text-black px-8 py-4 rounded-full shadow-2xl font-bold text-xl z-50 hidden transition-all duration-300 scale-90 opacity-0">
+            提示信息
+        </div>
+
+        <!-- 数据汇总模态框 -->
+        <div id="reportModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+            <div class="bg-gray-900 border border-white/10 rounded-2xl max-w-2xl w-full p-6 shadow-2xl">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="text-2xl font-bold text-white">比赛数据汇总</h3>
+                    <button onclick="closeReport()" class="text-gray-400 hover:text-white">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                    </button>
+                </div>
+                
+                <div class="bg-black/30 rounded-lg p-4 mb-6">
+                    <textarea id="reportText" class="w-full h-64 bg-transparent text-gray-300 font-mono text-sm resize-none focus:outline-none" readonly></textarea>
+                </div>
+                
+                <div class="flex justify-end gap-4">
+                    <button onclick="copyReport()" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg transition flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
+                        复制文本
+                    </button>
+                    <button onclick="exportCSV()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg transition flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        导出CSV
+                    </button>
+                    <button onclick="exportExcel()" class="px-4 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg transition flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        导出Excel
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    <script>
+        // 状态管理
+        const state = {
+            timer: {
+                minutes: 10,
+                seconds: 0,
+                isRunning: false,
+                interval: null,
+                period: 1
+            },
+            shotClock: {
+                seconds: 24,
+                defaultSeconds: 24,
+                isRunning: false,
+                interval: null
+            },
+            ballPossession: null, // null, 'A', 'B'
+            scores: {
+                A: 0,
+                B: 0
+            },
+            stats: {
+                foulsA: 0,
+                foulsB: 0,
+                timeoutsA: 0,
+                timeoutsB: 0
+            },
+            players: {
+                A: [],
+                B: []
+            },
+            soundEnabled: true
+        };
+
+        // 音频上下文
+        let audioCtx;
+
+        // 初始化
+        document.addEventListener('DOMContentLoaded', () => {
+            updateTimerDisplay();
+            updateShotClockDisplay();
+            updateBallPossessionDisplay();
+            
+            // 预设球员
+            addPlayerToData('A', '张三', '23');
+            addPlayerToData('A', '李四', '11');
+            addPlayerToData('B', '王五', '7');
+            addPlayerToData('B', '赵六', '24');
+            
+            // 绑定计时器按钮
+            document.getElementById('startBtn').addEventListener('click', startTimer);
+            document.getElementById('pauseBtn').addEventListener('click', pauseTimer);
+            document.getElementById('resetTimerBtn').addEventListener('click', resetTimer);
+            
+            // 绑定24秒计时器按钮
+            document.getElementById('startShotClockBtn').addEventListener('click', startShotClock);
+            document.getElementById('pauseShotClockBtn').addEventListener('click', pauseShotClock);
+            document.getElementById('resetShotClockBtn').addEventListener('click', resetShotClock);
+            
+            // 队名同步监听
+            document.getElementById('teamNameA').addEventListener('input', function(e) {
+                document.getElementById('statsTitleA').textContent = (e.target.innerText || '主队') + '球员统计';
+            });
+            document.getElementById('teamNameB').addEventListener('input', function(e) {
+                document.getElementById('statsTitleB').textContent = (e.target.innerText || '客队') + '球员统计';
+            });
+            
+            // 音效开关
+            document.getElementById('soundToggle').addEventListener('click', toggleSound);
+        });
+
+        // 音效系统 (Web Audio API)
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        function playBuzzer() {
+            if (!state.soundEnabled) return;
+            initAudio();
+            
+            // 总时长设置为0.3秒，连续响7次
+            const duration = 0.3;
+            
+            // 连续播放7次（无缝衔接，无时间间隔）
+            for (let i = 0; i < 7; i++) {
+                createBuzzerSound(audioCtx.currentTime + i * duration, 0);
+            }
+        }
+        
+        // 创建单次蜂鸣器声音
+        function createBuzzerSound(startTime, delay) {
+            // 创建主振荡器（基础波形：锯齿波 @ 320 Hz）
+            const mainOsc = audioCtx.createOscillator();
+            const mainGain = audioCtx.createGain();
+            
+            // 创建谐波振荡器（4次谐波 @ 1280 Hz）
+            const harmonicOsc = audioCtx.createOscillator();
+            const harmonicGain = audioCtx.createGain();
+            
+            // 创建混响效果
+            const reverb = audioCtx.createConvolver();
+            const reverbGain = audioCtx.createGain();
+            
+            // 连接音频路由
+            mainOsc.connect(mainGain);
+            harmonicOsc.connect(harmonicGain);
+            
+            // 合并主音和谐波
+            const merger = audioCtx.createChannelMerger(2);
+            mainGain.connect(merger, 0, 0);
+            harmonicGain.connect(merger, 0, 1);
+            
+            // 添加混响
+            merger.connect(reverb);
+            reverb.connect(reverbGain);
+            reverbGain.connect(audioCtx.destination);
+            
+            // 配置主振荡器
+            mainOsc.type = 'sawtooth';
+            mainOsc.frequency.setValueAtTime(320, startTime + delay); // 基础频率 320 Hz
+            // 保持频率稳定，不做快速变化
+            mainOsc.frequency.setValueAtTime(320, startTime + delay + 0.3);
+            
+            // 配置谐波振荡器（4次谐波 @ 1280 Hz，振幅为原振幅的300%）
+            harmonicOsc.type = 'sawtooth';
+            harmonicOsc.frequency.setValueAtTime(1280, startTime + delay); // 4次谐波 1280 Hz
+            // 保持谐波频率稳定
+            harmonicOsc.frequency.setValueAtTime(1280, startTime + delay + 0.3);
+            
+            // 谐波音量：攻击到目标音量后保持稳定，无衰减
+            harmonicGain.gain.setValueAtTime(0, startTime + delay);
+            harmonicGain.gain.linearRampToValueAtTime(0.3, startTime + delay + 0.007); // 与主振荡器相同的攻击时间
+            // 保持音量稳定，无任何衰减和改变
+            harmonicGain.gain.setValueAtTime(0.3, startTime + delay + 0.05);
+            harmonicGain.gain.setValueAtTime(0.3, startTime + delay + 0.3 - 0.01); // 结束前保持稳定
+            harmonicGain.gain.setValueAtTime(0, startTime + delay + 0.3); // 结束时快速静音
+            
+            // 配置混响（30%）
+            reverbGain.gain.setValueAtTime(0.3, startTime + delay); // 混响强度 30%
+            
+            // 创建简单的混响脉冲响应
+            createReverbImpulse(reverb);
+            
+            // 配置包络：快速 Attack (5-10ms) + 无 Decay（保持稳定）
+            const attackTime = 0.007; // 7ms 快速起音
+            const sustainLevel = 0.8;
+            
+            // 主音量包络：攻击到目标音量后保持稳定，无衰减
+            mainGain.gain.setValueAtTime(0, startTime + delay);
+            mainGain.gain.linearRampToValueAtTime(sustainLevel, startTime + delay + attackTime);
+            // 保持音量稳定，无任何衰减和改变
+            mainGain.gain.setValueAtTime(sustainLevel, startTime + delay + 0.05);
+            mainGain.gain.setValueAtTime(sustainLevel, startTime + delay + 0.3 - 0.01); // 结束前保持稳定
+            mainGain.gain.setValueAtTime(0, startTime + delay + 0.3); // 结束时快速静音
+            
+            // 总时长0.3秒钟
+            mainOsc.start(startTime + delay);
+            harmonicOsc.start(startTime + delay);
+            mainOsc.stop(startTime + delay + 0.3);
+            harmonicOsc.stop(startTime + delay + 0.3);
+        }
+        
+        // 创建简单的混响脉冲响应
+        function createReverbImpulse(convolver) {
+            const sampleRate = audioCtx.sampleRate;
+            const length = sampleRate * 2; // 2秒混响
+            const impulse = audioCtx.createBuffer(2, length, sampleRate);
+            const impulseL = impulse.getChannelData(0);
+            const impulseR = impulse.getChannelData(1);
+            
+            for (let i = 0; i < length; i++) {
+                const decay = Math.pow(1 - i / length, 2);
+                impulseL[i] = (Math.random() * 2 - 1) * decay;
+                impulseR[i] = (Math.random() * 2 - 1) * decay;
+            }
+            
+            convolver.buffer = impulse;
+        }
+
+        function toggleSound() {
+            state.soundEnabled = !state.soundEnabled;
+            const icon = document.getElementById('soundIcon');
+            const text = document.getElementById('soundText');
+            icon.textContent = state.soundEnabled ? '🔊' : '🔇';
+            text.textContent = state.soundEnabled ? '音效: 开启' : '音效: 关闭';
+        }
+        
+        // 全屏切换功能
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) {
+                // 进入全屏
+                document.documentElement.requestFullscreen().catch(err => {
+                    console.error(`全屏错误: ${err.message}`);
+                });
+                // 更新按钮文本和图标为退出全屏
+                updateFullscreenButtonState(true);
+            } else {
+                // 退出全屏
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                }
+                // 更新按钮文本和图标为全屏模式
+                updateFullscreenButtonState(false);
+            }
+        }
+        
+        // 更新全屏按钮状态
+        function updateFullscreenButtonState(isFullscreen) {
+            const icon = document.getElementById('fullscreenIcon');
+            const text = document.getElementById('fullscreenText');
+            
+            if (isFullscreen) {
+                // 全屏状态 - 四个角朝向中心的退出全屏图标（线条更细）
+                icon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"></path>';
+                text.textContent = '退出全屏';
+            } else {
+                // 非全屏状态 - 四个角朝向外的全屏图标
+                icon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 3H5a2 2 0 00-2 2v3m18 0V5a2 2 0 00-2-2h-3m0 18h3a2 2 0 002-2v-3M3 16v3a2 2 0 002 2h3"></path>';
+                text.textContent = '全屏模式';
+            }
+        }
+        
+        // 监听全屏状态变化
+        document.addEventListener('fullscreenchange', function() {
+            updateFullscreenButtonState(!!document.fullscreenElement);
+        });
+
+        // 计时器逻辑
+        function updateTimerDisplay() {
+            const m = state.timer.minutes.toString().padStart(2, '0');
+            const s = state.timer.seconds.toString().padStart(2, '0');
+            const timerEl = document.getElementById('timer');
+            timerEl.textContent = `${m}:${s}`;
+            
+            // 最后1分钟变红
+            if (state.timer.minutes === 0 && state.timer.seconds <= 59) {
+                timerEl.classList.remove('text-white');
+                timerEl.classList.add('text-red-500');
+            } else {
+                timerEl.classList.add('text-white');
+                timerEl.classList.remove('text-red-500');
+            }
+        }
+
+        function startTimer() {
+            if (state.timer.isRunning) return;
+            
+            initAudio();
+            state.timer.isRunning = true;
+            
+            document.getElementById('startBtn').classList.add('hidden');
+            document.getElementById('pauseBtn').classList.remove('hidden');
+            
+            state.timer.interval = setInterval(() => {
+                if (state.timer.seconds === 0) {
+                    if (state.timer.minutes === 0) {
+                        timeUp();
+                        return;
+                    }
+                    state.timer.minutes--;
+                    state.timer.seconds = 59;
+                } else {
+                    state.timer.seconds--;
+                }
+                updateTimerDisplay();
+            }, 1000);
+        }
+
+        function pauseTimer() {
+            state.timer.isRunning = false;
+            clearInterval(state.timer.interval);
+            document.getElementById('startBtn').classList.remove('hidden');
+            document.getElementById('pauseBtn').classList.add('hidden');
+        }
+
+        function resetTimer() {
+            pauseTimer();
+            if (!state.timer.defaultMinutes) state.timer.defaultMinutes = 10;
+            
+            state.timer.minutes = state.timer.defaultMinutes;
+            state.timer.seconds = 0;
+            updateTimerDisplay();
+        }
+
+        function setGameTime(minutes, seconds = 0) {
+            pauseTimer();
+            state.timer.defaultMinutes = minutes;
+            state.timer.minutes = minutes;
+            state.timer.seconds = seconds;
+            updateTimerDisplay();
+            if (seconds > 0) {
+                showNotification(`时间已设置为 ${minutes} 分 ${seconds} 秒`);
+            } else {
+                showNotification(`时间已设置为 ${minutes} 分钟`);
+            }
+        }
+
+        function setCustomTime() {
+            const input = prompt('请输入倒计时时间（格式：分:秒）:', '10:00');
+            if (input) {
+                const parts = input.split(':');
+                if (parts.length === 2) {
+                    const minutes = parseInt(parts[0]);
+                    const seconds = parseInt(parts[1]);
+                    if (!isNaN(minutes) && !isNaN(seconds) && minutes >= 0 && seconds >= 0 && seconds < 60) {
+                        if (minutes > 0 || seconds > 0) {
+                            setGameTime(minutes, seconds);
+                        } else {
+                            showNotification('请输入有效的时间');
+                        }
+                    } else {
+                        showNotification('请输入有效的时间格式（分:秒）');
+                    }
+                } else {
+                    showNotification('请输入有效的时间格式（分:秒）');
+                }
+            }
+        }
+
+        function timeUp() {
+            pauseTimer();
+            playBuzzer();
+            let periodText;
+            if (state.timer.period <= 4) {
+                periodText = `${state.timer.period}`;
+            } else {
+                periodText = "OT";
+            }
+            showNotification(`第 ${periodText} 节结束！`);
+        }
+
+        function changePeriod(delta) {
+            const newPeriod = state.timer.period + delta;
+            if (newPeriod >= 1) {
+                state.timer.period = newPeriod;
+                
+                // 显示加时赛
+                let displayText;
+                if (newPeriod <= 4) {
+                    displayText = newPeriod;
+                } else {
+                    displayText = "OT";
+                }
+                
+                document.getElementById('periodDisplay').textContent = displayText;
+                document.getElementById('periodStatsDisplay').textContent = displayText;
+                resetTimer();
+                resetShotClock(); // 切换节次时复位24秒计时器
+            }
+        }
+
+        // 24秒计时器逻辑
+        function updateShotClockDisplay() {
+            const shotClockEl = document.getElementById('shotClock');
+            shotClockEl.textContent = state.shotClock.seconds;
+            
+            // 最后5秒变红
+            if (state.shotClock.seconds <= 5) {
+                shotClockEl.classList.remove('text-yellow-400');
+                shotClockEl.classList.add('text-red-500');
+            } else {
+                shotClockEl.classList.add('text-yellow-400');
+                shotClockEl.classList.remove('text-red-500');
+            }
+        }
+
+        function startShotClock() {
+            if (state.shotClock.isRunning) return;
+            
+            initAudio();
+            state.shotClock.isRunning = true;
+            
+            document.getElementById('startShotClockBtn').classList.add('hidden');
+            document.getElementById('pauseShotClockBtn').classList.remove('hidden');
+            
+            state.shotClock.interval = setInterval(() => {
+                if (state.shotClock.seconds > 0) {
+                    state.shotClock.seconds--;
+                    updateShotClockDisplay();
+                } else {
+                    shotClockTimeUp();
+                }
+            }, 1000);
+        }
+
+        function pauseShotClock() {
+            state.shotClock.isRunning = false;
+            clearInterval(state.shotClock.interval);
+            document.getElementById('startShotClockBtn').classList.remove('hidden');
+            document.getElementById('pauseShotClockBtn').classList.add('hidden');
+        }
+
+        function resetShotClock() {
+            const wasRunning = state.shotClock.isRunning;
+            pauseShotClock();
+            state.shotClock.seconds = state.shotClock.defaultSeconds;
+            updateShotClockDisplay();
+            if (wasRunning) {
+                startShotClock();
+            }
+        }
+
+        function shotClockTimeUp() {
+            pauseShotClock();
+            playBuzzer();
+            showNotification('进攻时间到！');
+        }
+
+        function setShotClockDefault(seconds) {
+            if (confirm(`确定要将进攻时间设置为 ${seconds} 秒吗？`)) {
+                state.shotClock.defaultSeconds = seconds;
+                state.shotClock.seconds = seconds;
+                updateShotClockDisplay();
+                showNotification(`进攻时间已设置为 ${seconds} 秒`);
+            }
+        }
+
+        function setBallPossession(team) {
+            state.ballPossession = team;
+            updateBallPossessionDisplay();
+        }
+
+        function updateBallPossessionDisplay() {
+            const triangleA = document.getElementById('ballPossessionATriangle');
+            const triangleB = document.getElementById('ballPossessionBTriangle');
+            
+            if (state.ballPossession === 'A') {
+                triangleA.style.visibility = 'visible';
+                triangleB.style.visibility = 'hidden';
+            } else if (state.ballPossession === 'B') {
+                triangleA.style.visibility = 'hidden';
+                triangleB.style.visibility = 'visible';
+            } else {
+                triangleA.style.visibility = 'hidden';
+                triangleB.style.visibility = 'hidden';
+            }
+        }
+
+        // 分数逻辑
+        function updateScore(team, points) {
+            const newScore = state.scores[team] + points;
+            if (newScore >= 0) {
+                state.scores[team] = newScore;
+                
+                const el = document.getElementById(`score${team}`);
+                anime({
+                    targets: state.scores,
+                    [team]: state.scores[team],
+                    round: 1,
+                    easing: 'easeOutExpo',
+                    duration: 800,
+                    update: function() {
+                        el.textContent = state.scores[team];
+                    }
+                });
+            }
+        }
+
+        function resetScore(team) {
+            if(confirm('确定要重置分数吗？')) {
+                state.scores[team] = 0;
+                document.getElementById(`score${team}`).textContent = '0';
+                state.players[team].forEach(p => p.score = 0);
+                renderPlayers(team);
+            }
+        }
+
+        // 统计数据逻辑 - 修改暂停为分主客队统计，并实现循环计数
+        function updateStat(type, team, delta) {
+            if (type === 'fouls') {
+                const key = `fouls${team}`;
+                let newVal = state.stats[key] + delta;
+                // 实现0-10的循环
+                if (newVal > 10) {
+                    newVal = 0;
+                } else if (newVal < 0) {
+                    newVal = 10;
+                }
+                state.stats[key] = newVal;
+                document.getElementById(key).textContent = newVal;
+            } else if (type === 'timeouts') {
+                // 暂停分主客队统计
+                const key = `timeouts${team}`;
+                let newVal = state.stats[key] + delta;
+                // 实现0-3的循环
+                if (newVal > 3) {
+                    newVal = 0;
+                } else if (newVal < 0) {
+                    newVal = 3;
+                }
+                state.stats[key] = newVal;
+                document.getElementById(key).textContent = newVal;
+            }
+        }
+
+        // 球员管理逻辑
+        function addPlayer(team) {
+            const nameInput = document.getElementById(`playerName${team}`);
+            const numInput = document.getElementById(`playerNum${team}`);
+            const name = nameInput.value.trim();
+            const num = numInput.value.trim();
+
+            if (!name || !num) {
+                showNotification('请输入姓名和号码');
+                return;
+            }
+
+            if (state.players[team].some(p => p.number === num)) {
+                showNotification('号码已存在');
+                return;
+            }
+
+            addPlayerToData(team, name, num);
+            nameInput.value = '';
+            numInput.value = '';
+        }
+
+        function addPlayerToData(team, name, number) {
+            state.players[team].push({
+                id: Date.now() + Math.random(),
+                name,
+                number,
+                score: 0
+            });
+            renderPlayers(team);
+        }
+
+        function removePlayer(team, id) {
+            if(confirm('确定移除该球员吗？')) {
+                state.players[team] = state.players[team].filter(p => p.id !== id);
+                renderPlayers(team);
+            }
+        }
+
+        function updatePlayerScore(team, id, points) {
+            const player = state.players[team].find(p => p.id === id);
+            if (player) {
+                const newScore = player.score + points;
+                if (newScore >= 0) {
+                    player.score = newScore;
+                    renderPlayers(team);
+                    updateScore(team, points);
+                }
+            }
+        }
+
+        function updatePlayerInfo(team, id, field, value) {
+            const player = state.players[team].find(p => p.id === id);
+            if (player) {
+                player[field] = value.trim();
+            }
+        }
+
+        function renderPlayers(team) {
+            const container = document.getElementById(`playersList${team}`);
+            container.innerHTML = '';
+            
+            state.players[team].forEach(player => {
+                const div = document.createElement('div');
+                div.className = 'flex items-center justify-between bg-white/5 p-2 rounded hover:bg-white/10 transition';
+                div.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <span contenteditable="true" 
+                              onblur="updatePlayerInfo('${team}', ${player.id}, 'number', this.innerText)"
+                              class="w-8 h-8 rounded-full ${team === 'A' ? 'bg-blue-600' : 'bg-red-600'} flex items-center justify-center text-sm font-bold cursor-text hover:ring-2 ring-white/50 outline-none"
+                              title="点击修改号码">${player.number}</span>
+                        <span contenteditable="true" 
+                              onblur="updatePlayerInfo('${team}', ${player.id}, 'name', this.innerText)"
+                              class="font-medium cursor-text hover:text-blue-300 outline-none border-b border-transparent hover:border-white/30 px-1"
+                              title="点击修改姓名">${player.name}</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-xl font-bold w-8 text-center mr-2">${player.score}</span>
+                        <div class="flex flex-col gap-1">
+                            <div class="flex gap-1">
+                                <button onclick="updatePlayerScore('${team}', ${player.id}, 1)" class="px-2 py-1 bg-gray-700 hover:bg-gray-600 rounded text-xs">+1</button>
+                                <button onclick="updatePlayerScore('${team}', ${player.id}, 2)" class="px-2 py-1 bg-gray-700 hover:bg-gray-600 rounded text-xs">+2</button>
+                                <button onclick="updatePlayerScore('${team}', ${player.id}, 3)" class="px-2 py-1 bg-gray-700 hover:bg-gray-600 rounded text-xs">+3</button>
+                            </div>
+                            <div class="flex gap-1 justify-center">
+                                <button onclick="updatePlayerScore('${team}', ${player.id}, -1)" class="px-2 py-1 bg-gray-700 hover:bg-gray-600 rounded text-xs">-1</button>
+                                <button onclick="removePlayer('${team}', ${player.id})" class="px-2 py-1 bg-red-900/50 hover:bg-red-900 text-red-200 rounded text-xs">×</button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        // 通用提示
+        function showNotification(msg) {
+            const el = document.getElementById('notification');
+            el.textContent = msg;
+            el.classList.remove('hidden');
+            void el.offsetWidth;
+            el.classList.remove('scale-90', 'opacity-0');
+            el.classList.add('scale-100', 'opacity-100');
+            
+            setTimeout(() => {
+                el.classList.remove('scale-100', 'opacity-100');
+                el.classList.add('scale-90', 'opacity-0');
+                setTimeout(() => el.classList.add('hidden'), 300);
+            }, 2000);
+        }
+
+        // 数据汇总功能 - 修改暂停显示为分主客队
+        function showReport() {
+            const teamA = document.getElementById('teamNameA').innerText;
+            const teamB = document.getElementById('teamNameB').innerText;
+            
+            let report = `【比赛战报】\n${teamA} ${state.scores.A} : ${state.scores.B} ${teamB}\n`;
+            report += `--------------------------------\n`;
+            report += `[${teamA}] 犯规:${state.stats.foulsA} | 暂停:${state.stats.timeoutsA}\n`;
+            report += `球员得分:\n`;
+            state.players.A.sort((a,b) => b.score - a.score).forEach(p => {
+                if(p.score > 0) report += `  #${p.number} ${p.name}: ${p.score}分\n`;
+            });
+            
+            report += `\n[${teamB}] 犯规:${state.stats.foulsB} | 暂停:${state.stats.timeoutsB}\n`;
+            report += `球员得分:\n`;
+            state.players.B.sort((a,b) => b.score - a.score).forEach(p => {
+                if(p.score > 0) report += `  #${p.number} ${p.name}: ${p.score}分\n`;
+            });
+            
+            document.getElementById('reportText').value = report;
+            document.getElementById('reportModal').classList.remove('hidden');
+        }
+
+        function closeReport() {
+            document.getElementById('reportModal').classList.add('hidden');
+        }
+
+        function copyReport() {
+            const text = document.getElementById('reportText');
+            text.select();
+            document.execCommand('copy');
+            showNotification('战报已复制到剪贴板');
+        }
+
+        // 导出CSV - 修改暂停为分主客队
+        function exportCSV() {
+            const teamA = document.getElementById('teamNameA').innerText;
+            const teamB = document.getElementById('teamNameB').innerText;
+            
+            let csvContent = "\uFEFF";
+            csvContent += "队伍,号码,姓名,得分\n";
+            
+            state.players.A.forEach(p => {
+                csvContent += `${teamA},${p.number},${p.name},${p.score}\n`;
+            });
+            state.players.B.forEach(p => {
+                csvContent += `${teamB},${p.number},${p.name},${p.score}\n`;
+            });
+            
+            csvContent += "\n统计数据\n";
+            csvContent += "项目,主队,客队\n";
+            csvContent += `总分,${state.scores.A},${state.scores.B}\n`;
+            csvContent += `犯规,${state.stats.foulsA},${state.stats.foulsB}\n`;
+            csvContent += `暂停,${state.stats.timeoutsA},${state.stats.timeoutsB}\n`;
+            
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            link.setAttribute("href", url);
+            link.setAttribute("download", `比赛数据_${new Date().toLocaleDateString()}.csv`);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // 导出Excel - 修改暂停为分主客队
+        function exportExcel() {
+            const teamA = document.getElementById('teamNameA').innerText;
+            const teamB = document.getElementById('teamNameB').innerText;
+            
+            const data = [];
+            
+            data.push(['队伍', '号码', '姓名', '得分']);
+            
+            state.players.A.forEach(p => {
+                data.push([teamA, p.number, p.name, p.score]);
+            });
+            state.players.B.forEach(p => {
+                data.push([teamB, p.number, p.name, p.score]);
+            });
+            
+            data.push([]);
+            data.push(['统计数据']);
+            data.push(['项目', '主队', '客队']);
+            data.push(['总分', state.scores.A, state.scores.B]);
+            data.push(['犯规', state.stats.foulsA, state.stats.foulsB]);
+            data.push(['暂停', state.stats.timeoutsA, state.stats.timeoutsB]);
+            
+            const wb = XLSX.utils.book_new();
+            const ws = XLSX.utils.aoa_to_sheet(data);
+            
+            ws['!cols'] = [{wch: 15}, {wch: 10}, {wch: 15}, {wch: 10}];
+            
+            XLSX.utils.book_append_sheet(wb, ws, "比赛数据");
+            
+            XLSX.writeFile(wb, `比赛数据_${new Date().toLocaleDateString()}.xlsx`);
+        }
+        
+        // 等比缩放功能
+        function initResponsiveScaling() {
+            const container = document.getElementById('scoreboard-container');
+            if (!container) return;
+            
+            const originalWidth = container.offsetWidth;
+            const originalHeight = container.offsetHeight;
+            
+            // 初始缩放
+            scaleScoreboard();
+            
+            // 监听窗口大小变化
+            window.addEventListener('resize', scaleScoreboard);
+            
+            function scaleScoreboard() {
+                // 获取窗口宽度
+                const windowWidth = window.innerWidth;
+                
+                // 计算缩放比例
+                let scale = windowWidth / originalWidth;
+                
+                // 当屏幕宽度大于原始宽度时不缩放，否则根据需要缩小
+                scale = Math.min(scale, 1); // 最大缩放比例为1，即原始尺寸
+                
+                // 应用缩放
+                container.style.transform = `scale(${scale})`;
+                container.style.transformOrigin = 'top left';
+                container.style.width = `${originalWidth}px`;
+                container.style.height = `${originalHeight}px`;
+                container.style.marginBottom = `${(originalHeight * (1 - scale))}px`;
+            }
+        }
+        
+        // 页面加载完成后初始化
+        window.onload = function() {
+            // 调用现有的初始化函数
+            if (typeof init === 'function') {
+                init();
+            }
+            // 初始化等比缩放
+            initResponsiveScaling();
+        };
+    </script>
+</body>
+</html>
